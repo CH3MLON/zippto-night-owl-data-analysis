@@ -1,0 +1,8 @@
+step,rows_before,rows_after,rows_delta,note
+0. Load raw orders.csv,340249,340249,0,15 columns
+1. Count raw UTC rows (Q11),340249,340249,0,"102,224 rows end in 'Z' (100% legacy_pos)"
+2. Convert UTC -> IST (+330 min),340249,340249,0,"102,224 converted; 0 NaT"
+3. Normalize city (strip + dict),340249,340249,0,13 -> 4 cities; 0 mismatches vs stores
+"4. Dedupe on order_id (Q10, Option A)",340249,336547,-3702,"Kept app over legacy_pos; 3,685 real + 17 C_TEST_QA"
+5. Drop test orders (is_test=True),336547,335647,-900,900 unique C_TEST_QA IDs dropped (917 raw rows before dedupe)
+6. Split refund (-R) rows,335647,325642,-10005,"10,005 moved to refunds.parquet"
