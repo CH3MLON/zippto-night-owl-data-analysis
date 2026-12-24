@@ -1,6 +1,6 @@
 # Stage 04 — Experiment Readout: Free Delivery vs. Control (M4 · Q12)
 
-> **Executive headline:** Over 8 weeks (`2026-09-28 → 2026-11-22`), waiving the `₹25` night delivery fee lifted average night orders per assigned user by **`+14.85%`** (`0.6501` → `0.7467`, `p = 1.66e-10`) — **but the lift was temporary launch novelty that decayed completely to `−0.03%` (`p = 0.994`) by Week 8**, while **destroying `−₹12.73/user` in night variable profit (`−33.1%`, `p = 7.31e-54`) and `−₹7.75/user` in total variable profit (`p = 0.014`).**
+> **Executive headline:** Over 8 weeks (`2026-09-28 → 2026-11-22`), waiving the `₹25` night delivery fee lifted average night orders per assigned user by **`+14.85%`** (`0.6501` → `0.7467`, `p = 1.66e-10`) — **but the lift was temporary launch novelty that decayed from `+36.6%` (`W1`) to `−0.03%` (`W8`, `p = 0.994`, `95% CI [−7.5%, +7.5%]`, `MDE = 10.7%`)**, while **destroying `−₹12.73/user` in night variable profit (`−33.1%`, `p = 7.31e-54`) and `−₹7.75/user` in total variable profit (`p = 0.014`, `BH-FDR q = 0.025`).**
 
 *Pre-specified significance threshold:* two-sided `α = 0.05`. Denominator for user metrics: **all `42,000` assigned users** (`free_delivery = 21,098`, `control = 20,902`), including the `1,598` users with zero cleaned orders.
 
@@ -63,7 +63,7 @@
 | **W7** | `0.0819` | `0.0880` | `+0.0061` | `[−0.0003, +0.0125]` | **`+7.47%`** *(n.s.)* | `0.0620` |
 | **W8** | `0.0843` | `0.0842` | `−0.0000` | `[−0.0063, +0.0063]` | **`−0.03%`** *(n.s.)* | **`0.9940`** |
 
-The `free_delivery` boost evaporated from **`+36.6%` in Week 1 to zero (`−0.03%`, `p = 0.994`) in Week 8**, while Control held steady (`0.079 → 0.084`).
+The `free_delivery` boost decayed from **`+36.6%` in Week 1 to `−0.03%` in Week 8 (`p = 0.994`, `95% CI [−7.5%, +7.5%]`, `80% MDE = 10.68%`)**, while Control held steady (`0.079 → 0.084`). *Precision note:* Week 8 is statistically indistinguishable from zero and rules out any large steady-state lift above ~10.7%, failing to recover a `−₹25` fee subsidy.
 
 ---
 
@@ -81,3 +81,35 @@ The `free_delivery` boost evaporated from **`+36.6%` in Week 1 to zero (`−0.03
 ## 5. Reconciliation Check (`Q12`)
 - **`reports/answers.md` `Q12`:** `free_delivery = 0.746706` · `control = 0.650129` · `lift = +14.85%`
 - **`src/experiment.py` / `04_experiment.ipynb` `Q12`:** `free_delivery = 0.746706` · `control = 0.650129` · `lift = +14.85%` — **EXACT MATCH.**
+
+---
+
+## 6. Robustness Addendum: City HTE, Multiple Testing, Power & Cross-Engine Parity
+
+### 6A. City-Level Treatment Effects (`group × city`)
+No hidden city winner exists — `free_delivery` destroyed night variable profit in **all 4 cities** (`p < 5e-08`), and Week 8 lift was statistically flat in every city (`p > 0.15`).
+
+| City | Users | Control `ord/u` | Free Del `ord/u` | Lift | Control Repeat | Night Var CM/u Diff | `p`-value (Var CM) | Control `₹25` Var CM/ord | W8 Lift (`p`) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Bengaluru** | `14,374` | `0.6646` | `0.7359` | `+10.74%` | `83.00%` | **`−₹12.94`** | `3.82e-20` | `₹58.82` | `−8.84%` (`0.159`) |
+| **Mumbai** | `12,641` | `0.6503` | `0.7681` | `+18.12%` | `84.07%` | **`−₹12.55`** | `4.55e-17` | `₹58.96` | `+4.66%` (`0.504`) |
+| **Gurugram** | `7,527` | `0.6280` | `0.7654` | `+21.88%` | `83.72%` | **`−₹10.58`** | `4.61e-08` | `₹58.06` | `+6.22%` (`0.506`) |
+| **Hyderabad** | `7,458` | `0.6449` | `0.7124` | `+10.47%` | `81.96%` | **`−₹14.85`** | `7.77e-14` | `₹61.10` | `+3.94%` (`0.672`) |
+
+- **Interaction Wald tests (`treat × city`, HC3 OLS):** night orders/user **`p = 0.3233`** · night variable CM/user **`p = 0.4932`** (treatment effect is homogeneous across cities).
+- **Density insight:** Under Control (`₹25`), per-order variable CM is nearly identical across all 4 cities (`₹58.06–₹61.10`), confirming that **order density** (not price sensitivity) separates Bengaluru/Mumbai from Gurugram/Hyderabad.
+- **Geography & congestion checks:** `0` customers ordered in `>1` city or mismatched `customers.csv`. Night cancellation rate was `3.93%` (`556/14,145`) in Control vs `4.24%` (`697/16,451`) in Free Delivery (`+0.31 pp`).
+
+### 6B. Multiple-Testing Correction (`30` Tests: Core `16` + Weekly `8` + A/A `6`)
+- **Raw `p < 0.05`:** `17 / 30` · **Benjamini-Hochberg FDR (`q < 0.05`):** **`17 / 30`** (all findings hold; `Total var CM/user` `p = 0.0140 → q = 0.0246`; `Pre-launch conv` `p = 0.0017 → q = 0.0037`).
+- **Strict Bonferroni (`p × 30 < 0.05`):** **`12 / 30`** survive (`Q12`, repeat rate, night & total loaded CM, night var CM, total orders, `W1`, `W2`, `W4`). Only `Total var CM/user` (`0.419`), `W3` (`0.070`), `W5` (`0.337`), `W6` (`0.052`), and `Pre-launch conv` (`0.052`) become borderline under ultra-conservative Bonferroni.
+
+### 6C. Power / Minimum Detectable Effect (`80%` Power, Two-Sided `α = 0.05`)
+- **Well-powered nulls:** Total conversion **`0.84 pp`** (`0.94%` rel.) · Night user-mean AOV **`₹8.58`** (`1.81%`) · Day orders/user **`0.084`** (`2.45%`) · Night conversion **`1.12 pp`** (`5.29%` rel.).
+- **Single-week precision limit:** `W7` **`MDE = 11.21%`** · `W8` **`MDE = 10.68%`** (`95% CI` covers `±7.5%`).
+
+### 6D. Independent DuckDB SQL Cross-Check (`experiment.py` vs. DuckDB)
+- `Q12` (`orders/user`): max diff = **`0.000000`**
+- `Night conversion`: max diff = **`0.000007`** · `Night repeat rate`: **`0.000036`**
+- `Night var CM/user (Opt B)`: **`0.000040`** · `Total var CM/user (Opt B)`: **`0.000031`**
+- `W1` (`0.079370` vs `0.108399`) and `W8` (`0.084250` vs `0.084226`): **exact match.**
