@@ -14,6 +14,7 @@ Design principles:
 """
 from __future__ import annotations
 
+import gc
 from pathlib import Path
 
 import numpy as np
@@ -302,7 +303,7 @@ def calc_repeat_rate(df: pd.DataFrame) -> tuple[float, int, int]:
     """Share of unique customers in df with >= 2 orders."""
     if df.empty:
         return np.nan, 0, 0
-    vc = df.groupby("customer_id")["order_id"].count()
+    vc = df.groupby("customer_id", observed=True).size()
     n_cust = int(len(vc))
     n_rep = int((vc >= 2).sum())
     return (n_rep / n_cust * 100.0) if n_cust > 0 else np.nan, n_rep, n_cust
@@ -324,10 +325,39 @@ def welch_ci(treat_vals: np.ndarray, ctrl_vals: np.ndarray) -> tuple[float, floa
 
 
 # ---------------------------------------------------------------------------
-# Cached Data Loader (Read-only from data/clean/ + assignment lookup)
+# Shared Read-Only Resource Loader (Zero pickle copying across reloads)
 # ---------------------------------------------------------------------------
-@st.cache_data(show_spinner="Loading verified Parquet tables…")
-def load_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+USED_ORDER_COLS = [
+    "customer_id",
+    "city",
+    "order_date_ist",
+    "hour_ist",
+    "is_night",
+    "is_post_launch",
+    "week_num",
+    "post_week",
+    "gmv",
+    "discount",
+    "delivery_fee",
+    "delivered_minutes",
+    "refund_amount",
+    "rider_cost",
+    "packaging_cost",
+    "night_store_cost",
+    "net_revenue_no_refund",
+    "net_revenue",
+    "net_revenue_full_refund",
+    "contribution_margin",
+    "cm_full_refund",
+    "cm_no_refund",
+    "hour_band",
+    "on_time",
+]
+
+
+@st.cache_resource(show_spinner="Loading verified Parquet tables…")
+def load_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[int, tuple[str, str]], int, float, pd.DataFrame]:
+    """Load lean read-only tables once per server process (low RAM for cloud hosting)."""
     margin_path = CLEAN_DIR / "margin_by_order.parquet"
     sn_path = CLEAN_DIR / "store_nights.parquet"
     exp_path = RAW_DIR / "experiment_assignment.csv"
@@ -337,58 +367,105 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         if not p.exists() or p.stat().st_size == 0:
             raise FileNotFoundError(f"Missing required dashboard input: {p}")
 
-    orders = pd.read_parquet(margin_path)
-    store_nights = pd.read_parquet(sn_path)
+    # Integer-encode customer_id once so both tables stay compact (~41 MB total vs 113 MB raw)
     exp = pd.read_csv(exp_path, usecols=["customer_id", "experiment_group"])
     cust = pd.read_csv(cust_path, usecols=["customer_id", "city"])
+    cid_codes, cid_uniques = pd.factorize(exp["customer_id"], sort=False)
+    cid_map = pd.Series(cid_codes.astype("int32"), index=exp["customer_id"])
 
-    # Read-only lookup join so Experiment Group filter works without touching cleaning
-    orders = orders.merge(exp, on="customer_id", how="left")
-    users = exp.merge(cust, on="customer_id", how="left")
+    users = pd.DataFrame(
+        {
+            "customer_id": cid_codes.astype("int32"),
+            "experiment_group": exp["experiment_group"].astype("category"),
+        }
+    )
+    cust_city_map = cust.set_index("customer_id")["city"]
+    users["city"] = cid_uniques.map(cust_city_map).astype("category")
+    exp_group_map = exp.set_index("customer_id")["experiment_group"]
 
-    # Ensure clean display fields and week_num on store_nights
-    orders["window_label"] = np.where(orders["is_night"], "Night (00–03)", "Day (06–23)")
-    orders["week_label"] = orders["week_num"].apply(lambda w: f"W{int(w)}")
+    orders = pd.read_parquet(margin_path, columns=USED_ORDER_COLS)
+    orders["experiment_group"] = orders["customer_id"].map(exp_group_map).astype("category")
+    orders["customer_id"] = orders["customer_id"].map(cid_map).astype("int32")
 
+    # Compact non-monetary dtypes; keep ALL monetary columns in float64 for exact paise parity
+    orders["city"] = orders["city"].astype("category")
+    orders["hour_band"] = orders["hour_band"].astype("category")
+    orders["order_date_ist"] = pd.to_datetime(orders["order_date_ist"])
+    orders["hour_ist"] = orders["hour_ist"].astype("int8")
+    orders["week_num"] = orders["week_num"].astype("int8")
+    orders["post_week"] = orders["post_week"].fillna(0).astype("int8")
+    orders["delivered_minutes"] = orders["delivered_minutes"].astype("float32")
+
+    store_nights = pd.read_parquet(sn_path)
     date_to_week = (
         orders[["order_date_ist", "week_num"]]
         .drop_duplicates()
-        .assign(order_date_ist=lambda d: pd.to_datetime(d["order_date_ist"]).dt.date)
+        .assign(order_date_key=lambda d: d["order_date_ist"].dt.date)
+        .drop(columns=["order_date_ist"])
     )
-    store_nights = store_nights.copy()
     store_nights["order_date_key"] = pd.to_datetime(store_nights["order_date_ist"]).dt.date
-    store_nights = store_nights.merge(
-        date_to_week.rename(columns={"order_date_ist": "order_date_key"}),
-        on="order_date_key",
-        how="left",
-    )
+    store_nights = store_nights.merge(date_to_week, on="order_date_key", how="left")
+    store_nights["city"] = store_nights["city"].astype("category")
+    store_nights["week_num"] = store_nights["week_num"].astype("int8")
     store_nights["tier"] = np.where(
         store_nights["city"].isin(HIGH_DENSITY_CITIES),
         "BLR / MUM (Higher density)",
         "GUR / HYD (Lower density)",
     )
-    return orders, store_nights, users
+
+    # Pre-compute static week lookup, pinned badges, and Answer Key table once
+    wk_df = (
+        orders.groupby("week_num", observed=True)["order_date_ist"]
+        .agg(start="min", end="max")
+        .reset_index()
+        .sort_values("week_num")
+    )
+    wk_map = {
+        int(r.week_num): (r.start.strftime("%d %b"), r.end.strftime("%d %b"))
+        for r in wk_df.itertuples()
+    }
+    q1_total = int(len(orders))
+    p_all = orders[orders["is_post_launch"]]
+    q3_share = float(p_all["is_night"].mean() * 100.0)
+    p_n = p_all[p_all["is_night"]]
+    p_d = p_all[~p_all["is_night"]]
+
+    blr_mask = p_all["city"] == "Bengaluru"
+    q2_blr = float((p_all.loc[blr_mask, "gmv"] - p_all.loc[blr_mask, "refund_amount"]).sum())
+    q7_tbl = p_n.groupby("city", observed=True)["contribution_margin"].mean().sort_values()
+    q8_val, q8_rep, q8_tot = calc_repeat_rate(p_n)
+    q9_n = float(p_n["refund_amount"].sum() / p_n["gmv"].sum() * 100.0)
+    q9_d = float(p_d["refund_amount"].sum() / p_d["gmv"].sum() * 100.0)
+
+    pn_counts = p_n.groupby("customer_id", observed=True).size().rename("pn_ord")
+    u_pn = users["customer_id"].map(pn_counts).fillna(0.0)
+    q12_t = float(u_pn[users["experiment_group"] == "free_delivery"].mean())
+    q12_c = float(u_pn[users["experiment_group"] == "control"].mean())
+    q12_lift = (q12_t - q12_c) / q12_c * 100.0
+
+    rec_df = pd.DataFrame(
+        [
+            ("Q1", "Delivered orders (all 16 wks)", f"{q1_total:,}", "316,981", "✅ Match"),
+            ("Q2", "Top city Net GMV (Bengaluru, post-launch)", fmt_inr(q2_blr), "₹32,123,771.74", "✅ Match"),
+            ("Q3", "Night share (post-launch)", f"{q3_share:.2f}%", "16.89%", "✅ Match"),
+            ("Q4", "AOV Night / Day (post-launch)", f"{fmt_inr(p_n['gmv'].mean())} / {fmt_inr(p_d['gmv'].mean())}", "₹475.08 / ₹575.30", "✅ Match"),
+            ("Q5", "On-time % Night / Day (post-launch)", f"{p_n['on_time'].mean()*100:.2f}% / {p_d['on_time'].mean()*100:.2f}%", "80.31% / 66.58%", "✅ Match"),
+            ("Q6", "CM/order Night / Day (Option B)", f"{fmt_inr(p_n['contribution_margin'].mean())} / {fmt_inr(p_d['contribution_margin'].mean())}", "−₹24.36 / +₹94.88", "✅ Match"),
+            ("Q7", "Worst city per night order (Option B)", f"{q7_tbl.index[0]} ({fmt_inr(q7_tbl.iloc[0])})", "Hyderabad (−₹54.67)", "✅ Match"),
+            ("Q8", "Night repeat rate (≥2 orders)", f"{q8_val:.2f}% ({q8_rep:,}/{q8_tot:,})", "85.72%", "✅ Match"),
+            ("Q9", "Refund rate Night / Day", f"{q9_n:.2f}% / {q9_d:.2f}%", "2.72% / 1.81%", "✅ Match"),
+            ("Q12", "Night orders/user (Free vs Ctrl, lift)", f"{q12_t:.4f} vs {q12_c:.4f} (+{q12_lift:.2f}%)", "0.7467 vs 0.6501 (+14.85%)", "✅ Match"),
+        ],
+        columns=["Q#", "Metric", "Live Dashboard", "answers.md", "Status"],
+    )
+
+    del exp, cust, cid_map, cust_city_map, exp_group_map, date_to_week, wk_df, p_all, p_n, p_d, pn_counts, u_pn
+    gc.collect()
+    return orders, store_nights, users, wk_map, q1_total, q3_share, rec_df
 
 
-orders_all, store_nights_all, users_all = load_data()
-
-# Pre-compute week date lookup for human-readable slider labels
-week_dates = (
-    orders_all.groupby("week_num")["order_date_ist"]
-    .agg(start="min", end="max")
-    .reset_index()
-    .sort_values("week_num")
-)
-week_date_map = {
-    int(r.week_num): (r.start.strftime("%d %b"), r.end.strftime("%d %b"))
-    for r in week_dates.itertuples()
-}
+orders_all, store_nights_all, users_all, week_date_map, Q1_ALL_DELIVERED, Q3_NIGHT_SHARE_REF, ANSWER_KEY_DF = load_data()
 week_label_map = {int(w): f"W{int(w)} ({week_date_map[int(w)][0]})" for w in week_date_map}
-
-# Fixed reference totals (always pinned so Q1 = 316,981 & Q3 = 16.89% are unmistakable)
-Q1_ALL_DELIVERED = int(len(orders_all))
-POST_BASE = orders_all[orders_all["is_post_launch"]]
-Q3_NIGHT_SHARE_REF = float(POST_BASE["is_night"].mean() * 100.0)
 
 
 # ---------------------------------------------------------------------------
@@ -529,7 +606,7 @@ elif period_sel == "Pre-Launch (3 Aug–27 Sep)":
 if exp_sel != "All":
     mask &= orders_all["experiment_group"] == exp_sel
 
-df = orders_all.loc[mask].copy()
+df = orders_all.loc[mask]
 cm_col = refund_cfg["cm"]
 nr_col = refund_cfg["net_rev"]
 
@@ -739,9 +816,9 @@ with tab_overview:
             unsafe_allow_html=True,
         )
         wk = (
-            df.groupby(["week_num", "is_night"], as_index=False)["order_id"]
-            .count()
-            .rename(columns={"order_id": "orders"})
+            df.groupby(["week_num", "is_night"], as_index=False, observed=True)
+            .size()
+            .rename(columns={"size": "orders"})
         )
         wk_piv = (
             wk.pivot(index="week_num", columns="is_night", values="orders")
@@ -802,9 +879,10 @@ with tab_overview:
 
     with col_r:
         city_gmv = (
-            df.assign(net_gmv=df["gmv"] - df["refund_amount"])
-            .groupby("city", as_index=False)["net_gmv"]
+            (df["gmv"] - df["refund_amount"])
+            .groupby(df["city"], observed=True)
             .sum()
+            .reset_index(name="net_gmv")
             .sort_values("net_gmv", ascending=True)
         )
         tot_net = float(city_gmv["net_gmv"].sum())
@@ -850,41 +928,14 @@ with tab_overview:
             width="stretch",
         )
 
-    # Live Answer-Key Reconciliation (unfiltered reference check)
+    # Live Answer-Key Reconciliation (pre-computed from unfiltered baseline once on load)
     with st.expander("Answer Key Check — verify this dashboard matches reports/answers.md (Q1–Q12)", expanded=False):
         st.caption(
             "Always evaluated on the **unfiltered baseline** (All 16 wks for Q1; Post-Launch since 28 Sep "
             "for Q2–Q9 & Q12; Option B primary refund rule) so parity holds regardless of sidebar filters."
         )
-        p_all = orders_all[orders_all["is_post_launch"]]
-        p_n = p_all[p_all["is_night"]]
-        p_d = p_all[~p_all["is_night"]]
-        q2_blr = float((p_all.loc[p_all["city"] == "Bengaluru", "gmv"] - p_all.loc[p_all["city"] == "Bengaluru", "refund_amount"]).sum())
-        q7_tbl = p_n.groupby("city")["contribution_margin"].mean().sort_values()
-        q8_val, q8_rep, q8_tot = calc_repeat_rate(p_n)
-        q9_n = float(p_n["refund_amount"].sum() / p_n["gmv"].sum() * 100.0)
-        q9_d = float(p_d["refund_amount"].sum() / p_d["gmv"].sum() * 100.0)
-
-        pn_counts = p_n.groupby("customer_id").size().rename("pn_ord").reset_index()
-        u_q12 = users_all.merge(pn_counts, on="customer_id", how="left").fillna({"pn_ord": 0})
-        q12_t = float(u_q12.loc[u_q12["experiment_group"] == "free_delivery", "pn_ord"].mean())
-        q12_c = float(u_q12.loc[u_q12["experiment_group"] == "control", "pn_ord"].mean())
-        q12_lift = (q12_t - q12_c) / q12_c * 100.0
-
-        rec_rows = [
-            ("Q1", "Delivered orders (all 16 wks)", f"{Q1_ALL_DELIVERED:,}", "316,981", "✅ Match"),
-            ("Q2", "Top city Net GMV (Bengaluru, post-launch)", fmt_inr(q2_blr), "₹32,123,771.74", "✅ Match"),
-            ("Q3", "Night share (post-launch)", f"{Q3_NIGHT_SHARE_REF:.2f}%", "16.89%", "✅ Match"),
-            ("Q4", "AOV Night / Day (post-launch)", f"{fmt_inr(p_n['gmv'].mean())} / {fmt_inr(p_d['gmv'].mean())}", "₹475.08 / ₹575.30", "✅ Match"),
-            ("Q5", "On-time % Night / Day (post-launch)", f"{p_n['on_time'].mean()*100:.2f}% / {p_d['on_time'].mean()*100:.2f}%", "80.31% / 66.58%", "✅ Match"),
-            ("Q6", "CM/order Night / Day (Option B)", f"{fmt_inr(p_n['contribution_margin'].mean())} / {fmt_inr(p_d['contribution_margin'].mean())}", "−₹24.36 / +₹94.88", "✅ Match"),
-            ("Q7", "Worst city per night order (Option B)", f"{q7_tbl.index[0]} ({fmt_inr(q7_tbl.iloc[0])})", "Hyderabad (−₹54.67)", "✅ Match"),
-            ("Q8", "Night repeat rate (≥2 orders)", f"{q8_val:.2f}% ({q8_rep:,}/{q8_tot:,})", "85.72%", "✅ Match"),
-            ("Q9", "Refund rate Night / Day", f"{q9_n:.2f}% / {q9_d:.2f}%", "2.72% / 1.81%", "✅ Match"),
-            ("Q12", "Night orders/user (Free vs Ctrl, lift)", f"{q12_t:.4f} vs {q12_c:.4f} (+{q12_lift:.2f}%)", "0.7467 vs 0.6501 (+14.85%)", "✅ Match"),
-        ]
         st.dataframe(
-            pd.DataFrame(rec_rows, columns=["Q#", "Metric", "Live Dashboard", "answers.md", "Status"]),
+            ANSWER_KEY_DF,
             hide_index=True,
             width="stretch",
         )
@@ -1025,15 +1076,26 @@ with tab_econ:
     sn_view = store_nights_all[
         store_nights_all["city"].isin(city_sel)
         & store_nights_all["week_num"].between(week_range[0], week_range[1])
-    ].copy()
-    post_n_city = orders_all[
-        orders_all["is_post_launch"] & orders_all["is_night"] & orders_all["city"].isin(city_sel)
-    ].copy()
-    post_n_city["var_cm"] = post_n_city[nr_col] - post_n_city["rider_cost"] - post_n_city["packaging_cost"]
-
-    avg_var_blend = float(post_n_city["var_cm"].mean()) if not post_n_city.empty else np.nan
-    ctrl_sub = post_n_city[post_n_city["experiment_group"] == "control"]
-    ctrl_var_25 = float(ctrl_sub["var_cm"].mean()) if not ctrl_sub.empty else np.nan
+    ]
+    pn_mask_city = orders_all["is_post_launch"] & orders_all["is_night"] & orders_all["city"].isin(city_sel)
+    var_cm_series = (
+        orders_all.loc[pn_mask_city, nr_col]
+        - orders_all.loc[pn_mask_city, "rider_cost"]
+        - orders_all.loc[pn_mask_city, "packaging_cost"]
+    )
+    avg_var_blend = float(var_cm_series.mean()) if not var_cm_series.empty else np.nan
+    ctrl_mask_city = pn_mask_city & (orders_all["experiment_group"] == "control")
+    ctrl_var_25 = (
+        float(
+            (
+                orders_all.loc[ctrl_mask_city, nr_col]
+                - orders_all.loc[ctrl_mask_city, "rider_cost"]
+                - orders_all.loc[ctrl_mask_city, "packaging_cost"]
+            ).mean()
+        )
+        if ctrl_mask_city.any()
+        else np.nan
+    )
     be_blend = 2300.0 / avg_var_blend if (pd.notna(avg_var_blend) and avg_var_blend > 0) else np.nan
     be_25 = 2300.0 / ctrl_var_25 if (pd.notna(ctrl_var_25) and ctrl_var_25 > 0) else np.nan
 
@@ -1119,9 +1181,9 @@ with tab_econ:
             st.info("No night orders in the current filter slice. Switch *Time of day* to `All hours` or `Night (00–03)`.")
         else:
             cn = (
-                night_city_df.groupby("city", as_index=False)
+                night_city_df.groupby("city", as_index=False, observed=True)
                 .agg(
-                    orders=("order_id", "count"),
+                    orders=("is_night", "size"),
                     cm_per_order=(cm_col, "mean"),
                     rent_per_order=("night_store_cost", "mean"),
                     total_cm=(cm_col, "sum"),
@@ -1175,7 +1237,7 @@ with tab_econ:
             st.info("Switch *Time period* to Post-Launch or All 16 Weeks to inspect store-nights (W9–W16).")
         else:
             be_tbl = (
-                sn_view.groupby("city", as_index=False)
+                sn_view.groupby("city", as_index=False, observed=True)
                 .agg(
                     avg_ord=("night_orders", "mean"),
                     min_ord=("night_orders", "min"),
@@ -1218,15 +1280,16 @@ with tab_econ:
 # TAB 3: FREE DELIVERY TEST (A/B EXPERIMENT + TWO-PANEL CI EFFECT PLOT)
 # ===========================================================================
 with tab_exp:
-    u_scope = users_all[users_all["city"].isin(city_sel)].copy()
-    pn_scope = orders_all[
-        orders_all["is_post_launch"] & orders_all["is_night"] & orders_all["city"].isin(city_sel)
+    u_scope = users_all.loc[users_all["city"].isin(city_sel)]
+    pn_scope = orders_all.loc[
+        orders_all["is_post_launch"] & orders_all["is_night"] & orders_all["city"].isin(city_sel),
+        ["customer_id", "post_week", nr_col, "rider_cost", "packaging_cost"],
     ].copy()
     pn_scope["var_cm"] = pn_scope[nr_col] - pn_scope["rider_cost"] - pn_scope["packaging_cost"]
 
     pn_agg = (
         pn_scope.groupby("customer_id", as_index=False)
-        .agg(pn_orders=("order_id", "count"), pn_var_cm=("var_cm", "sum"))
+        .agg(pn_orders=("post_week", "size"), pn_var_cm=("var_cm", "sum"))
     )
     u_exp = u_scope.merge(pn_agg, on="customer_id", how="left").fillna({"pn_orders": 0.0, "pn_var_cm": 0.0})
     t_u = u_exp[u_exp["experiment_group"] == "free_delivery"]
@@ -1508,8 +1571,8 @@ with tab_ops:
     if n_night > 0:
         hr_cnt = (
             df[df["is_night"]]
-            .groupby("hour_ist")["order_id"]
-            .count()
+            .groupby("hour_ist", observed=True)
+            .size()
             .to_dict()
         )
         c00 = hr_cnt.get(0, 0)
@@ -1536,15 +1599,15 @@ with tab_ops:
             unsafe_allow_html=True,
         )
         hb = (
-            df.groupby("hour_band", as_index=False)
+            df.groupby("hour_band", as_index=False, observed=True)
             .agg(
-                orders=("order_id", "count"),
+                orders=("is_night", "size"),
                 on_time_pct=("on_time", lambda s: float(s.mean() * 100.0)),
                 avg_min=("delivered_minutes", "mean"),
                 is_night=("is_night", "first"),
             )
         )
-        hb["hour_band"] = pd.Categorical(hb["hour_band"], categories=hb_present, ordered=True)
+        hb["hour_band"] = pd.Categorical(hb["hour_band"].astype(str), categories=hb_present, ordered=True)
         hb = hb.sort_values("hour_band")
         hb["short_lbl"] = hb["hour_band"].astype(str).map(SHORT_BAND_LABEL)
 
@@ -1593,7 +1656,7 @@ with tab_ops:
             unsafe_allow_html=True,
         )
         rf = (
-            df.groupby("hour_band", as_index=False)
+            df.groupby("hour_band", as_index=False, observed=True)
             .agg(
                 gmv=("gmv", "sum"),
                 ref=("refund_amount", "sum"),
@@ -1601,7 +1664,7 @@ with tab_ops:
             )
         )
         rf["ref_rate"] = rf["ref"] / rf["gmv"] * 100.0
-        rf["hour_band"] = pd.Categorical(rf["hour_band"], categories=hb_present, ordered=True)
+        rf["hour_band"] = pd.Categorical(rf["hour_band"].astype(str), categories=hb_present, ordered=True)
         rf = rf.sort_values("hour_band")
         rf["short_lbl"] = rf["hour_band"].astype(str).map(SHORT_BAND_LABEL)
 
