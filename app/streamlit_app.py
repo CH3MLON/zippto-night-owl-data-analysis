@@ -107,7 +107,7 @@ st.set_page_config(
     page_title="Zippto Night-Owl Dashboard",
     page_icon="🌙",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 
 # Clean minimalist CSS — crisp contrast, compact header, zero clutter
@@ -133,6 +133,11 @@ st.markdown(
         font-weight: 700;
       }
       div[data-testid="stMetricDelta"] svg { display: none !important; }
+      div[data-testid="stMetricDelta"] > div {
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+        line-height: 1.25;
+      }
       div[data-testid="stRadio"] label p {
         color: #0F172A !important;
         font-weight: 500;
@@ -443,18 +448,31 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[int, tup
     q12_c = float(u_pn[users["experiment_group"] == "control"].mean())
     q12_lift = (q12_t - q12_c) / q12_c * 100.0
 
+    # Computed live comparison against reports/answers.md (never hardcoded status ticks)
+    def _match_status(ok: bool) -> str:
+        return "✅ Match" if ok else "❌ Mismatch"
+
+    q4_n = float(p_n["gmv"].mean())
+    q4_d = float(p_d["gmv"].mean())
+    q5_n = float(p_n["on_time"].mean() * 100.0)
+    q5_d = float(p_d["on_time"].mean() * 100.0)
+    q6_n = float(p_n["contribution_margin"].mean())
+    q6_d = float(p_d["contribution_margin"].mean())
+    q7_city = str(q7_tbl.index[0])
+    q7_val = float(q7_tbl.iloc[0])
+
     rec_df = pd.DataFrame(
         [
-            ("Q1", "Delivered orders (all 16 wks)", f"{q1_total:,}", "316,981", "✅ Match"),
-            ("Q2", "Top city Net GMV (Bengaluru, post-launch)", fmt_inr(q2_blr), "₹32,123,771.74", "✅ Match"),
-            ("Q3", "Night share (post-launch)", f"{q3_share:.2f}%", "16.89%", "✅ Match"),
-            ("Q4", "AOV Night / Day (post-launch)", f"{fmt_inr(p_n['gmv'].mean())} / {fmt_inr(p_d['gmv'].mean())}", "₹475.08 / ₹575.30", "✅ Match"),
-            ("Q5", "On-time % Night / Day (post-launch)", f"{p_n['on_time'].mean()*100:.2f}% / {p_d['on_time'].mean()*100:.2f}%", "80.31% / 66.58%", "✅ Match"),
-            ("Q6", "CM/order Night / Day (Option B)", f"{fmt_inr(p_n['contribution_margin'].mean())} / {fmt_inr(p_d['contribution_margin'].mean())}", "−₹24.36 / +₹94.88", "✅ Match"),
-            ("Q7", "Worst city per night order (Option B)", f"{q7_tbl.index[0]} ({fmt_inr(q7_tbl.iloc[0])})", "Hyderabad (−₹54.67)", "✅ Match"),
-            ("Q8", "Night repeat rate (≥2 orders)", f"{q8_val:.2f}% ({q8_rep:,}/{q8_tot:,})", "85.72%", "✅ Match"),
-            ("Q9", "Refund rate Night / Day", f"{q9_n:.2f}% / {q9_d:.2f}%", "2.72% / 1.81%", "✅ Match"),
-            ("Q12", "Night orders/user (Free vs Ctrl, lift)", f"{q12_t:.4f} vs {q12_c:.4f} (+{q12_lift:.2f}%)", "0.7467 vs 0.6501 (+14.85%)", "✅ Match"),
+            ("Q1", "Delivered orders (all 16 wks)", f"{q1_total:,}", "316,981", _match_status(q1_total == 316981)),
+            ("Q2", "Top city Net GMV (Bengaluru, post-launch)", fmt_inr(q2_blr), "₹32,123,771.74", _match_status(abs(q2_blr - 32123771.74) < 0.01)),
+            ("Q3", "Night share (post-launch)", f"{q3_share:.2f}%", "16.89%", _match_status(abs(q3_share - 16.89) < 0.01)),
+            ("Q4", "AOV Night / Day (post-launch)", f"{fmt_inr(q4_n)} / {fmt_inr(q4_d)}", "₹475.08 / ₹575.30", _match_status(abs(q4_n - 475.08) < 0.01 and abs(q4_d - 575.30) < 0.01)),
+            ("Q5", "On-time % Night / Day (post-launch)", f"{q5_n:.2f}% / {q5_d:.2f}%", "80.31% / 66.58%", _match_status(abs(q5_n - 80.31) < 0.01 and abs(q5_d - 66.58) < 0.01)),
+            ("Q6", "CM/order Night / Day (Option B)", f"{fmt_inr(q6_n, signed=True)} / {fmt_inr(q6_d, signed=True)}", "−₹24.36 / +₹94.88", _match_status(abs(q6_n - (-24.36)) < 0.01 and abs(q6_d - 94.88) < 0.01)),
+            ("Q7", "Worst city per night order (Option B)", f"{q7_city} ({fmt_inr(q7_val, signed=True)})", "Hyderabad (−₹54.67)", _match_status(q7_city == "Hyderabad" and abs(q7_val - (-54.67)) < 0.01)),
+            ("Q8", "Night repeat rate (≥2 orders)", f"{q8_val:.2f}% ({q8_rep:,}/{q8_tot:,})", "85.72%", _match_status(abs(q8_val - 85.72) < 0.01)),
+            ("Q9", "Refund rate Night / Day", f"{q9_n:.2f}% / {q9_d:.2f}%", "2.72% / 1.81%", _match_status(abs(q9_n - 2.72) < 0.01 and abs(q9_d - 1.81) < 0.01)),
+            ("Q12", "Night orders/user (Free vs Ctrl, lift)", f"{q12_t:.4f} vs {q12_c:.4f} (+{q12_lift:.2f}%)", "0.7467 vs 0.6501 (+14.85%)", _match_status(abs(q12_t - 0.7467) < 0.0001 and abs(q12_c - 0.6501) < 0.0001 and abs(q12_lift - 14.85) < 0.01)),
         ],
         columns=["Q#", "Metric", "Live Dashboard", "answers.md", "Status"],
     )
@@ -481,11 +499,12 @@ def reset_filters() -> None:
     st.session_state["week_range_post"] = (9, 16)
     st.session_state["week_range_all"] = (1, 16)
     st.session_state["week_range_pre"] = (1, 8)
+    st.session_state.pop("wf_choice", None)
 
 
 with st.sidebar:
     st.markdown("### Filters")
-    st.caption("All charts and KPIs update together.")
+    st.caption("KPIs & Overview follow all filters; fixed scopes in Tabs 2–3 protect break-even and A/B math (noted on each tab).")
 
     period_sel = st.radio(
         "Time period",
@@ -802,19 +821,6 @@ with tab_overview:
     col_l, col_r = st.columns([1.48, 1.0], gap="large")
 
     with col_l:
-        if n_night > 0 and n_day > 0:
-            wk_title = "Night demand holds steady alongside Day — side-by-side by week"
-        elif n_night > 0:
-            wk_title = "Weekly Night Orders (00–03 IST)"
-        else:
-            wk_title = "Weekly Day Orders (06–23 IST)"
-
-        st.markdown(f"### {wk_title}")
-        st.markdown(
-            '<div class="guide-line">Side-by-side bars (not stacked) let both Day and Night sit on the same zero baseline '
-            'so you can spot week-to-week trends at a glance.</div>',
-            unsafe_allow_html=True,
-        )
         wk = (
             df.groupby(["week_num", "is_night"], as_index=False, observed=True)
             .size()
@@ -829,6 +835,27 @@ with tab_overview:
         wk_piv.columns = ["week_num", "day_orders", "night_orders"]
         wk_piv["label"] = wk_piv["week_num"].apply(lambda w: f"W{int(w)}<br>{week_date_map[int(w)][0]}")
         show_wk_labels = len(wk_piv) <= 10
+
+        night_active = wk_piv[wk_piv["night_orders"] > 0]
+        if n_night > 0 and len(night_active) >= 2:
+            n_first = float(night_active["night_orders"].iloc[0])
+            n_last = float(night_active["night_orders"].iloc[-1])
+            n_chg_pct = (n_last - n_first) / n_first * 100.0 if n_first > 0 else 0.0
+            trend_word = "dipped" if n_chg_pct <= -3 else ("rose" if n_chg_pct >= 3 else "held near flat")
+            if n_day > 0:
+                wk_title = f"Night orders {trend_word} ({n_chg_pct:+.0f}%: {fmt_count_compact(n_first)} → {fmt_count_compact(n_last)}) — side-by-side with Day"
+            else:
+                wk_title = f"Weekly Night Orders {trend_word} ({n_chg_pct:+.0f}%: {fmt_count_compact(n_first)} → {fmt_count_compact(n_last)})"
+        elif n_night > 0:
+            wk_title = "Weekly Night Orders (00–03 IST)"
+        else:
+            wk_title = "Weekly Day Orders (06–23 IST)"
+
+        st.markdown(f"### {wk_title}")
+        st.markdown(
+            '<div class="guide-line">Side-by-side bars (not stacked) sit on the same zero baseline so you can compare Day and Night trends cleanly.</div>',
+            unsafe_allow_html=True,
+        )
 
         fig_wk = go.Figure()
         if n_day > 0:
@@ -1112,7 +1139,8 @@ with tab_econ:
         st.markdown(
             '<div class="guide-line">Each bar counts how many dark-store nights landed at that order volume. '
             'Two separate islands appear: <strong>Gurugram/Hyderabad</strong> cluster far left (10–35 orders), '
-            'while <strong>Bengaluru/Mumbai</strong> sit near the <strong>₹25 fee break-even line</strong>.</div>',
+            'while <strong>Bengaluru/Mumbai</strong> sit higher up near the ₹25 fee break-even line. '
+            '<em>(Uses full post-launch night data for selected cities; ignores Time of day &amp; Experiment Group filters.)</em></div>',
             unsafe_allow_html=True,
         )
 
@@ -1228,11 +1256,6 @@ with tab_econ:
 
     with c_be:
         st.markdown("### City Break-Even Summary (Why Density Wins)")
-        st.markdown(
-            '<div class="guide-line">Every open night store pays <strong>₹2,300/night</strong> fixed rent. '
-            'Even under a full ₹25 fee, only Bengaluru & Mumbai average enough orders to clear break-even.</div>',
-            unsafe_allow_html=True,
-        )
         if sn_view.empty:
             st.info("Switch *Time period* to Post-Launch or All 16 Weeks to inspect store-nights (W9–W16).")
         else:
@@ -1252,6 +1275,18 @@ with tab_econ:
             be_tbl["Clears full ₹25?"] = be_tbl["avg_ord"].apply(
                 lambda x: "✅ Yes" if (pd.notna(be_25) and x >= be_25) else "❌ No"
             )
+            clear_cities = be_tbl.loc[be_tbl["avg_ord"] >= be_25, "city"].astype(str).tolist() if pd.notna(be_25) else []
+            if not clear_cities:
+                be_lead = f"Under <strong>{refund_cfg['short']}</strong> (full-₹25 BE = <strong>{be_25:.1f}</strong>), <strong>no city averages enough orders</strong> to clear break-even."
+            elif len(clear_cities) == len(be_tbl):
+                be_lead = f"Under <strong>{refund_cfg['short']}</strong> (full-₹25 BE = <strong>{be_25:.1f}</strong>), <strong>all selected cities clear break-even</strong> on average."
+            else:
+                be_lead = f"Under <strong>{refund_cfg['short']}</strong> (full-₹25 BE = <strong>{be_25:.1f}</strong>), only <strong>{' &amp; '.join(clear_cities)}</strong> average enough orders to clear break-even."
+            st.markdown(
+                f'<div class="guide-line">Every open night store pays <strong>₹2,300/night</strong> fixed rent. {be_lead} '
+                '<em>(Assumes demand holds steady if ₹25 applies to everyone.)</em></div>',
+                unsafe_allow_html=True,
+            )
             st.dataframe(
                 be_tbl[["city", "Avg / night", "Min–Max", "% below blended BE", "Clears full ₹25?"]].rename(
                     columns={"city": "City"}
@@ -1262,7 +1297,8 @@ with tab_econ:
             st.caption(
                 f"Before-rent margin per night order ({refund_cfg['short']}): "
                 f"**{fmt_inr(avg_var_blend)}** blended (BE **{be_blend:.1f}**) · "
-                f"**{fmt_inr(ctrl_var_25)}** at full ₹25 fee (BE **{be_25:.1f}**)."
+                f"**{fmt_inr(ctrl_var_25)}** at full ₹25 fee (BE **{be_25:.1f}**, assuming steady demand). "
+                "Break-even ignores Time of day & Experiment Group filters."
             )
 
     with st.expander("Plain-English guide: Variable vs. Loaded margin & store-night rent", expanded=False):
@@ -1271,7 +1307,7 @@ with tab_econ:
             - **Fixed night store rent (`₹2,300` per store, per night):** Staff, lights, and dark-store overhead happen every night (`16 stores × 56 nights = 896 store-nights = ₹20.61 L`). Zero nights were empty (`10` min, `31.0` median, `66` max).
             - **Loaded Margin (includes rent):** Answers *"should this city stay open at night?"*
             - **Variable Margin (before rent):** Answers *"should we waive the ₹25 delivery fee?"* Because rent does not change when one user gets free delivery, Variable Margin keeps the A/B test fair.
-            - **0 of 16 stores are profitable today** at the blended mix (`₹25` + `₹0`). Control (`₹25`) variable margin is nearly identical across all 4 cities (`₹58–₹61`), proving **order density** — not price sensitivity — drives city profitability.
+            - **0 of 16 stores are profitable today** at the blended mix (`₹25` + `₹0`). Control (`₹25`) variable margin is nearly identical across all 4 cities (`₹58–₹61`), suggesting **order density** — not price sensitivity — drives city profitability.
             """
         )
 
@@ -1312,7 +1348,8 @@ with tab_exp:
     )
     st.markdown(
         f'<div class="guide-line">On 28 Sep 2026, Zippto flipped a fair coin across <strong>{len(u_exp):,} assigned customers</strong> '
-        f'(all users in selected cities, including non-orders): half paid <strong>₹0</strong> and half paid <strong>₹25</strong>.</div>',
+        f'(all users in selected cities, including non-orders): half paid <strong>₹0</strong> and half paid <strong>₹25</strong>. '
+        f'<em>(Always uses full post-launch W9–W16 &amp; both arms to preserve A/B validity; ignores Week, Time of day &amp; Group filters.)</em></div>',
         unsafe_allow_html=True,
     )
 
@@ -1346,11 +1383,31 @@ with tab_exp:
         )
 
     # NEW #2: Two-Panel Effect Plot (Dot + 95% CI Error Bars — separate units!)
+    ord_sig = bool(ord_lo > 0 or ord_hi < 0)
+    cm_sig = bool(vcm_lo > 0 or vcm_hi < 0)
+    if ord_sig and cm_sig:
+        ci_note = "Neither bar touches the dashed <strong>0 (no effect)</strong> line."
+    elif not ord_sig and cm_sig:
+        ci_note = (
+            f"Note: in this city slice, the <strong>orders</strong> bar crosses <strong>0</strong> "
+            f"(95% CI [{ord_lo:+.3f}, {ord_hi:+.3f}] — not statistically clear), "
+            "while <strong>profit</strong> stays clearly below <strong>0</strong>."
+        )
+    elif ord_sig and not cm_sig:
+        ci_note = (
+            f"Note: in this city slice, <strong>orders</strong> stays above <strong>0</strong>, "
+            f"while <strong>profit</strong> crosses <strong>0</strong> (95% CI [{fmt_inr(vcm_lo, signed=True)}, {fmt_inr(vcm_hi, signed=True)}])."
+        )
+    else:
+        ci_note = "Both bars cross the dashed <strong>0 (no effect)</strong> line in this slice."
+
+    ord_dot_col = GAIN_COLOR if ord_sig else CTRL_COLOR
+
     st.markdown("### More orders ≠ more profit (95% confidence ranges)")
     st.markdown(
         '<div class="guide-line">Each dot shows the average change from waiving the ₹25 fee, with its 95% uncertainty bar. '
         'Separate panels are used because the left measures <strong>orders</strong> and the right measures <strong>rupees</strong>. '
-        'Neither bar touches the dashed <strong>0 (no effect)</strong> line.</div>',
+        f'{ci_note}</div>',
         unsafe_allow_html=True,
     )
     ep_l, ep_r = st.columns(2, gap="large")
@@ -1362,19 +1419,19 @@ with tab_exp:
                 x=[ord_diff],
                 y=["Night orders<br>per user"],
                 mode="markers+text",
-                marker=dict(size=14, color=GAIN_COLOR, line=dict(color="#FFFFFF", width=2)),
+                marker=dict(size=14, color=ord_dot_col, line=dict(color="#FFFFFF", width=2)),
                 error_x=dict(
                     type="data",
                     symmetric=False,
                     array=[ord_hi - ord_diff],
                     arrayminus=[ord_diff - ord_lo],
-                    color=GAIN_COLOR,
+                    color=ord_dot_col,
                     thickness=3,
                     width=8,
                 ),
                 text=[f"{ord_diff:+.3f} ({q12_pct:+.1f}%)"],
                 textposition="top center",
-                textfont=dict(size=12, color=GAIN_COLOR),
+                textfont=dict(size=12, color=ord_dot_col),
                 hovertemplate=(
                     "<b>Night orders / user (Free − Ctrl)</b><br>"
                     f"Diff: {ord_diff:+.4f}<br>95% CI: [{ord_lo:+.4f}, {ord_hi:+.4f}]<br>"
@@ -1483,7 +1540,7 @@ with tab_exp:
                 mode="lines+markers+text",
                 line=dict(color=TRT_COLOR, width=2.8),
                 marker=dict(size=9, color=TRT_COLOR),
-                text=[f"{v:+.1f}%" for v in wk_nov["lift_pct"]],
+                text=[f"{v:+.2f}%" if abs(v) < 0.5 else f"{v:+.1f}%" for v in wk_nov["lift_pct"]],
                 textposition="top center",
                 textfont=dict(size=11, color=TEXT_DARK),
                 error_y=dict(
@@ -1552,9 +1609,9 @@ with tab_exp:
 
     with st.expander("Plain-English guide: Why could the A/B test still be misleading?", expanded=False):
         st.markdown(
-            """
-            - **Novelty decay (biggest catch):** The headline **`+14.85%`** (`Q12`) is an 8-week average pulled up by Week 1 excitement (`+36.6%`). By Week 8 it was **`−0.03%`** (`95% CI [−7.5%, +7.5%]`, `80% MDE = 10.7%`) — ruling out any steady lift big enough to pay back waiving `₹25`.
-            - **Subsidizing "sure things":** **`83.3%`** of Control night shoppers reordered even while paying `₹25`, so blanket `₹0` delivery mostly gave free money to customers who would order anyway.
+            f"""
+            - **Novelty decay (biggest catch):** The headline **`+14.85%`** (`Q12`) is an 8-week average pulled up by Week 1 excitement (`+36.6%`). In this view, Week 8 was **`{w8_row['lift_pct']:+.2f}%`** (`95% CI [{w8_row['ci_lo_pct']:+.1f}%, {w8_row['ci_hi_pct']:+.1f}%]`, `80% MDE = {w8_row['mde_pct']:.1f}%`) — ruling out any steady lift big enough to pay back waiving `₹25`.
+            - **Subsidizing "sure things":** **`{rep_c_pct:.1f}%`** of Control night shoppers in this view reordered even while paying `₹25`, so blanket `₹0` delivery mostly gave free money to customers who would order anyway.
             - **Randomization check passed (with one small note):** `21,098` vs `20,902` (`SRM p = 0.34`). Pre-launch conversion was slightly higher in Free Delivery (`+1.05 pp`, `p = 0.0017`), so we ran regression controls and every conclusion held (`−₹6.80` total var CM/user, `p = 0.011`).
             - **Shared riders & stores (`SUTVA`):** Both arms share 16 dark stores and 240 riders — extra free-delivery demand can slightly slow Control deliveries (`3.93%` vs `4.24%` night cancel rate).
             - **8-week limit:** 56 nights cannot observe 6–12 month retention or churn if `₹25` returns.
@@ -1649,7 +1706,23 @@ with tab_ops:
         st.plotly_chart(style_fig(fig_ot, height=355, y_title="On-time % (bar = avg min)"), width="stretch")
 
     with oc2:
-        st.markdown("### True night refund rate is 50% higher than day (Q9)")
+        if n_night > 0 and n_day > 0:
+            n_gmv_tot = float(df.loc[df["is_night"], "gmv"].sum())
+            d_gmv_tot = float(df.loc[~df["is_night"], "gmv"].sum())
+            n_rr = float(df.loc[df["is_night"], "refund_amount"].sum() / n_gmv_tot * 100.0) if n_gmv_tot > 0 else 0.0
+            d_rr = float(df.loc[~df["is_night"], "refund_amount"].sum() / d_gmv_tot * 100.0) if d_gmv_tot > 0 else 0.0
+            rel_rr = (n_rr / d_rr - 1.0) * 100.0 if d_rr > 0 else 0.0
+            rf_title = f"True night refund rate is {rel_rr:.0f}% higher than day ({n_rr:.2f}% vs {d_rr:.2f}%) — Q9" if rel_rr >= 0 else f"True night refund rate is {abs(rel_rr):.0f}% lower than day ({n_rr:.2f}% vs {d_rr:.2f}%) — Q9"
+        elif n_night > 0:
+            n_gmv_tot = float(df["gmv"].sum())
+            n_rr = float(df["refund_amount"].sum() / n_gmv_tot * 100.0) if n_gmv_tot > 0 else 0.0
+            rf_title = f"True night refund rate: {n_rr:.2f}% (by hour band) — Q9"
+        else:
+            d_gmv_tot = float(df["gmv"].sum())
+            d_rr = float(df["refund_amount"].sum() / d_gmv_tot * 100.0) if d_gmv_tot > 0 else 0.0
+            rf_title = f"Day refund rate: {d_rr:.2f}% (by hour band) — Q9"
+
+        st.markdown(f"### {rf_title}")
         st.markdown(
             '<div class="guide-line">Share of grocery GMV refunded, linked back to the <strong>original order time</strong>. '
             'Fixing a +6 hr refund-clock lag prevented blaming night for daytime refunds (raw clock showed 3.71% vs true 2.72%).</div>',
