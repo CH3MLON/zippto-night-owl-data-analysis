@@ -73,7 +73,7 @@ SHORT_BAND_LABEL = {
 # Default matches cost_sheet.json & Q6's literal wording (0% refund deducted);
 # M2 refund-adjusted (22%) and stress-test (100%) are one click away.
 REFUND_OPTIONS = {
-    "Literal cost_sheet (0% refund — Q6 Primary)": {
+    "Literal cost_sheet (0% refund: Q6 Primary)": {
         "short": "Q6 Literal · 0% refund",
         "net_rev": "net_revenue_no_refund",
         "cm": "cm_no_refund",
@@ -787,7 +787,7 @@ if is_default_post and refund_sel.startswith("Literal cost_sheet"):
     takeaway = (
         "<strong>In plain English:</strong> Night orders represent <strong>16.89%</strong> of volume (dipping 10% across W9–W16) "
         "with loyal shoppers (<strong>85.72%</strong> reorder), <strong>but each night order loses ₹21.52</strong> "
-        "(<em>−₹24.36 refund-adjusted M2</em>) while day earns <strong>+₹97.17</strong> — and the free-delivery lift faded to roughly zero by Week 8."
+        "(<em>−₹24.36 refund-adjusted M2</em>) while day earns <strong>+₹97.17</strong>. The free-delivery lift also faded to roughly zero by Week 8."
     )
 elif n_night > 0 and n_day == 0:
     verdict_word = "loses" if cm_night < 0 else "earns"
@@ -848,7 +848,7 @@ with tab_overview:
             n_chg_pct = (n_last - n_first) / n_first * 100.0 if n_first > 0 else 0.0
             trend_word = "dipped" if n_chg_pct <= -3 else ("rose" if n_chg_pct >= 3 else "held near flat")
             if n_day > 0:
-                wk_title = f"Night orders {trend_word} ({n_chg_pct:+.0f}%: {fmt_count_compact(n_first)} → {fmt_count_compact(n_last)}) — side-by-side with Day"
+                wk_title = f"Night orders {trend_word} ({n_chg_pct:+.0f}%: {fmt_count_compact(n_first)} → {fmt_count_compact(n_last)}), shown beside Day"
             else:
                 wk_title = f"Weekly Night Orders {trend_word} ({n_chg_pct:+.0f}%: {fmt_count_compact(n_first)} → {fmt_count_compact(n_last)})"
         elif n_night > 0:
@@ -961,7 +961,7 @@ with tab_overview:
         )
 
     # Live Answer-Key Reconciliation (pre-computed from unfiltered baseline once on load)
-    with st.expander("Answer Key Check — verify this dashboard matches reports/answers.md (Q1–Q12)", expanded=False):
+    with st.expander("Answer Key Check: verify against reports/answers.md (Q1–Q12)", expanded=False):
         st.caption(
             "Always evaluated on the **unfiltered baseline** (All 16 wks for Q1; Post-Launch since 28 Sep "
             "for Q2–Q9 & Q12; literal `cost_sheet.json` rule for Q6 + M2 Option B shown as Q6b) so parity holds regardless of sidebar filters."
@@ -1047,7 +1047,7 @@ with tab_econ:
           </span>
         </div>
         <div class="guide-line">Follow left to right from the dashed <strong>₹0 break-even floor</strong>.
-        Green bars add cash, red bars take cash away — hover any step to see the exact running wallet balance.
+        Green bars add cash, red bars take cash away. Hover any step to see the exact running balance.
         The final bar is what Zippto keeps (green) or loses (red).</div>
         """,
         unsafe_allow_html=True,
@@ -1225,7 +1225,7 @@ with tab_econ:
             )
             worst_city = cn.iloc[0]["city"]
             worst_val = float(cn.iloc[0]["cm_per_order"])
-            st.markdown(f"### {worst_city} loses the most per night order ({fmt_inr(worst_val)}) — Q7")
+            st.markdown(f"### {worst_city} loses the most per night order ({fmt_inr(worst_val)}, Q7)")
             st.markdown(
                 '<div class="guide-line">Bars left of ₹0 lose cash on every night order. '
                 'Lower order volume spreads the fixed ₹2,300/night rent across fewer baskets.</div>',
@@ -1312,7 +1312,7 @@ with tab_econ:
             - **Fixed night store rent (`₹2,300` per store, per night):** Staff, lights, and dark-store overhead happen every night (`16 stores × 56 nights = 896 store-nights = ₹20.61 L`). Zero nights were empty (`10` min, `31.0` median, `66` max).
             - **Loaded Margin (includes rent):** Answers *"should this city stay open at night?"*
             - **Variable Margin (before rent):** Answers *"should we waive the ₹25 delivery fee?"* Because rent does not change when one user gets free delivery, Variable Margin keeps the A/B test fair.
-            - **0 of 16 stores are profitable today** at the blended mix (`₹25` + `₹0`). Control (`₹25`) variable margin is nearly identical across all 4 cities (`₹58–₹61`), suggesting **order density** — not price sensitivity — drives city profitability.
+            - **0 of 16 stores are profitable today** at the blended mix (`₹25` + `₹0`). Control (`₹25`) variable margin is nearly identical across all 4 cities (`₹58–₹61`), suggesting **order density**, not price sensitivity, drives city profitability.
             """
         )
 
@@ -1349,7 +1349,7 @@ with tab_exp:
     rep_c_pct = float((c_u.loc[c_u["pn_orders"] > 0, "pn_orders"] >= 2).mean() * 100.0) if (c_u["pn_orders"] > 0).any() else np.nan
 
     st.markdown(
-        f"### Free delivery lifts orders {q12_pct:+.1f}% — but destroys {fmt_inr(abs(vcm_diff))} per user in variable profit"
+        f"### Free delivery lifts orders {q12_pct:+.1f}%, but loses {fmt_inr(abs(vcm_diff))} per user in variable profit"
     )
     st.markdown(
         f'<div class="guide-line">On 28 Sep 2026, Zippto flipped a fair coin across <strong>{len(u_exp):,} assigned customers</strong> '
@@ -1384,7 +1384,7 @@ with tab_exp:
             delta=f"Free delivery: {rep_t_pct:.2f}% ({rep_t_pct - rep_c_pct:+.2f} pp)",
             delta_color="off",
             delta_arrow="off",
-            help="Most night buyers came back even when paying ₹25 — meaning free delivery mostly subsidized 'sure things'.",
+            help="Most night buyers came back even when paying ₹25, meaning free delivery mostly paid for 'sure things' who would order anyway.",
         )
 
     # NEW #2: Two-Panel Effect Plot (Dot + 95% CI Error Bars — separate units!)
@@ -1395,7 +1395,7 @@ with tab_exp:
     elif not ord_sig and cm_sig:
         ci_note = (
             f"Note: in this city slice, the <strong>orders</strong> bar crosses <strong>0</strong> "
-            f"(95% CI [{ord_lo:+.3f}, {ord_hi:+.3f}] — not statistically clear), "
+            f"(95% CI [{ord_lo:+.3f}, {ord_hi:+.3f}]: not statistically clear), "
             "while <strong>profit</strong> stays clearly below <strong>0</strong>."
         )
     elif ord_sig and not cm_sig:
@@ -1576,7 +1576,7 @@ with tab_exp:
         st.markdown("### Free delivery lost profit in every city")
         st.markdown(
             '<div class="guide-line">Night <strong>variable profit / user</strong> (before store rent) by city. '
-            'No hidden city winner exists — Control (₹25) beats Free (₹0) everywhere.</div>',
+            'No hidden city winner exists: Control (₹25) beats Free (₹0) everywhere.</div>',
             unsafe_allow_html=True,
         )
         cv_rows = []
@@ -1596,7 +1596,7 @@ with tab_exp:
                 text=[f"₹{v:.0f}" for v in cv_df["control"]],
                 textposition="outside",
                 textfont=dict(size=11, color=TEXT_DARK),
-                hovertemplate="<b>%{x} — Control (₹25)</b><br>₹%{y:,.2f} / user<extra></extra>",
+                hovertemplate="<b>%{x}: Control (₹25)</b><br>₹%{y:,.2f} / user<extra></extra>",
             )
         )
         fig_cv.add_trace(
@@ -1608,7 +1608,7 @@ with tab_exp:
                 text=[f"₹{v:.0f}" for v in cv_df["free_delivery"]],
                 textposition="outside",
                 textfont=dict(size=11, color=TEXT_DARK),
-                hovertemplate="<b>%{x} — Free delivery (₹0)</b><br>₹%{y:,.2f} / user<extra></extra>",
+                hovertemplate="<b>%{x}: Free delivery (₹0)</b><br>₹%{y:,.2f} / user<extra></extra>",
             )
         )
         fig_cv.update_layout(barmode="group", yaxis=dict(range=[0, max(cv_df["control"].max(), 45) * 1.26]))
@@ -1617,10 +1617,10 @@ with tab_exp:
     with st.expander("Plain-English guide: Why could the A/B test still be misleading?", expanded=False):
         st.markdown(
             f"""
-            - **Novelty decay (biggest catch):** The headline **`+14.85%`** (`Q12`) is an 8-week average pulled up by Week 1 excitement (`+36.6%`). In this view, Week 8 was **`{w8_row['lift_pct']:+.2f}%`** (`95% CI [{w8_row['ci_lo_pct']:+.1f}%, {w8_row['ci_hi_pct']:+.1f}%]`, `80% MDE = {w8_row['mde_pct']:.1f}%`) — ruling out any steady lift big enough to pay back waiving `₹25`.
+            - **Novelty decay (biggest catch):** The headline **`+14.85%`** (`Q12`) is an 8-week average pulled up by Week 1 excitement (`+36.6%`). In this view, Week 8 was **`{w8_row['lift_pct']:+.2f}%`** (`95% CI [{w8_row['ci_lo_pct']:+.1f}%, {w8_row['ci_hi_pct']:+.1f}%]`, `80% MDE = {w8_row['mde_pct']:.1f}%`): this rules out any steady lift big enough to pay back waiving `₹25`.
             - **Subsidizing "sure things":** **`{rep_c_pct:.1f}%`** of Control night shoppers in this view reordered even while paying `₹25`, so blanket `₹0` delivery mostly gave free money to customers who would order anyway.
             - **Randomization check passed (with one small note):** `21,098` vs `20,902` (`SRM p = 0.34`). Pre-launch conversion was slightly higher in Free Delivery (`+1.05 pp`, `p = 0.0017`), so we ran regression controls and every conclusion held (`−₹6.80` total var CM/user, `p = 0.011`).
-            - **Shared riders & stores (`SUTVA`):** Both arms share 16 dark stores and 240 riders — extra free-delivery demand can slightly slow Control deliveries (`3.93%` vs `4.24%` night cancel rate).
+            - **Shared riders & stores (`SUTVA`):** Both arms share 16 dark stores and 240 riders: extra free-delivery demand can slightly slow Control deliveries (`3.93%` vs `4.24%` night cancel rate).
             - **8-week limit:** 56 nights cannot observe 6–12 month retention or churn if `₹25` returns.
             - **Multiple testing:** Across 30 tests, all **17** significant findings survive **Benjamini-Hochberg FDR (`q < 0.05`)**.
             """
@@ -1658,7 +1658,7 @@ with tab_ops:
     with oc1:
         st.markdown("### Night looks more on-time only due to a looser 15-min SLA")
         st.markdown(
-            '<div class="guide-line">Night promises <strong>15 min</strong> while Day promises <strong>10 min</strong> — '
+            '<div class="guide-line">Night promises <strong>15 min</strong> while Day promises <strong>10 min</strong>: '
             'actual night trips average ~12.5 min vs ~9.1 min by day. Bar labels show <strong>on-time % (avg min)</strong>.</div>',
             unsafe_allow_html=True,
         )
@@ -1719,15 +1719,15 @@ with tab_ops:
             n_rr = float(df.loc[df["is_night"], "refund_amount"].sum() / n_gmv_tot * 100.0) if n_gmv_tot > 0 else 0.0
             d_rr = float(df.loc[~df["is_night"], "refund_amount"].sum() / d_gmv_tot * 100.0) if d_gmv_tot > 0 else 0.0
             rel_rr = (n_rr / d_rr - 1.0) * 100.0 if d_rr > 0 else 0.0
-            rf_title = f"True night refund rate is {rel_rr:.0f}% higher than day ({n_rr:.2f}% vs {d_rr:.2f}%) — Q9" if rel_rr >= 0 else f"True night refund rate is {abs(rel_rr):.0f}% lower than day ({n_rr:.2f}% vs {d_rr:.2f}%) — Q9"
+            rf_title = f"True night refund rate is {rel_rr:.0f}% higher than day ({n_rr:.2f}% vs {d_rr:.2f}%, Q9)" if rel_rr >= 0 else f"True night refund rate is {abs(rel_rr):.0f}% lower than day ({n_rr:.2f}% vs {d_rr:.2f}%, Q9)"
         elif n_night > 0:
             n_gmv_tot = float(df["gmv"].sum())
             n_rr = float(df["refund_amount"].sum() / n_gmv_tot * 100.0) if n_gmv_tot > 0 else 0.0
-            rf_title = f"True night refund rate: {n_rr:.2f}% (by hour band) — Q9"
+            rf_title = f"True night refund rate: {n_rr:.2f}% by hour band (Q9)"
         else:
             d_gmv_tot = float(df["gmv"].sum())
             d_rr = float(df["refund_amount"].sum() / d_gmv_tot * 100.0) if d_gmv_tot > 0 else 0.0
-            rf_title = f"Day refund rate: {d_rr:.2f}% (by hour band) — Q9"
+            rf_title = f"Day refund rate: {d_rr:.2f}% by hour band (Q9)"
 
         st.markdown(f"### {rf_title}")
         st.markdown(
@@ -1800,10 +1800,10 @@ with tab_ops:
         st.markdown(
             """
             - **GMV:** Total grocery bill value sold (before discounts and refunds).
-            - **AOV:** Average Order Value — the typical basket size per order.
+            - **AOV:** Average Order Value (typical basket size per order).
             - **Contribution Margin (CM):** Cash left per order after rider pay, packaging, and store rent.
             - **SLA (On-Time %):** Promised delivery clock (`10 min` day, `15 min` night).
-            - **SRM:** Sample Ratio Mismatch — checks whether the 50/50 coin flip was fair.
+            - **SRM:** Sample Ratio Mismatch (checks whether the 50/50 split was fair).
             - **Novelty Decay:** Early launch excitement that fades once customers get used to a perk.
             """
         )
@@ -1815,6 +1815,6 @@ with tab_ops:
 st.divider()
 st.caption(
     "Source: Zippto Night-Owl cleaned Parquet tables (`3 Aug – 22 Nov 2026`, 16 complete weeks) · "
-    "Read-only dashboard — no cleaning is recomputed inside this app · "
+    "Read-only dashboard: no cleaning is recomputed inside this app · "
     f"Active refund rule: {refund_cfg['short']}."
 )
