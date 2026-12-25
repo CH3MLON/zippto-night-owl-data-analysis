@@ -70,18 +70,30 @@ SHORT_BAND_LABEL = {
 }
 
 # Accounting-rule selector maps directly to pre-computed columns in margin_by_order.parquet
+# Default matches cost_sheet.json & Q6's literal wording (0% refund deducted);
+# M2 refund-adjusted (22%) and stress-test (100%) are one click away.
 REFUND_OPTIONS = {
-    "Option B: 22% margin hit (Primary)": {
+    "Literal cost_sheet (0% refund — Q6 Primary)": {
+        "short": "Q6 Literal · 0% refund",
+        "net_rev": "net_revenue_no_refund",
+        "cm": "cm_no_refund",
+        "refund_deduction_mult": 0.00,
+        "explain": (
+            "Follows cost_sheet.json & Q6's literal wording: Net revenue = 22% × (GMV − discount) "
+            "+ delivery fee (no refund deduction)."
+        ),
+    },
+    "Option B: 22% margin hit (M2 Refund-Adjusted)": {
         "short": "Opt B · 22% refund",
         "net_rev": "net_revenue",
         "cm": "contribution_margin",
         "refund_deduction_mult": 0.22,
         "explain": (
-            "Suppliers absorb the grocery cost when an item is refunded, so Zippto "
-            "loses its 22% margin on the refunded amount (not 100% of the bill)."
+            "M2 refund-adjusted view: suppliers absorb the grocery cost when an item is refunded, "
+            "so Zippto loses its 22% margin on the refunded amount."
         ),
     },
-    "Option A: 100% full refund": {
+    "Option A: 100% full refund (Stress Test)": {
         "short": "Opt A · 100% refund",
         "net_rev": "net_revenue_full_refund",
         "cm": "cm_full_refund",
@@ -89,16 +101,6 @@ REFUND_OPTIONS = {
         "explain": (
             "Conservative stress test: assumes Zippto eats 100% of every cash refund "
             "out of its own pocket."
-        ),
-    },
-    "Ignore refunds (0%)": {
-        "short": "0% · no refund",
-        "net_rev": "net_revenue_no_refund",
-        "cm": "cm_no_refund",
-        "refund_deduction_mult": 0.00,
-        "explain": (
-            "Best-case floor showing what margins would look like if zero orders "
-            "were ever refunded."
         ),
     },
 }
@@ -437,7 +439,7 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[int, tup
 
     blr_mask = p_all["city"] == "Bengaluru"
     q2_blr = float((p_all.loc[blr_mask, "gmv"] - p_all.loc[blr_mask, "refund_amount"]).sum())
-    q7_tbl = p_n.groupby("city", observed=True)["contribution_margin"].mean().sort_values()
+    q7_tbl = p_n.groupby("city", observed=True)["cm_no_refund"].mean().sort_values()
     q8_val, q8_rep, q8_tot = calc_repeat_rate(p_n)
     q9_n = float(p_n["refund_amount"].sum() / p_n["gmv"].sum() * 100.0)
     q9_d = float(p_d["refund_amount"].sum() / p_d["gmv"].sum() * 100.0)
@@ -456,8 +458,10 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[int, tup
     q4_d = float(p_d["gmv"].mean())
     q5_n = float(p_n["on_time"].mean() * 100.0)
     q5_d = float(p_d["on_time"].mean() * 100.0)
-    q6_n = float(p_n["contribution_margin"].mean())
-    q6_d = float(p_d["contribution_margin"].mean())
+    q6_n = float(p_n["cm_no_refund"].mean())
+    q6_d = float(p_d["cm_no_refund"].mean())
+    q6_n_optb = float(p_n["contribution_margin"].mean())
+    q6_d_optb = float(p_d["contribution_margin"].mean())
     q7_city = str(q7_tbl.index[0])
     q7_val = float(q7_tbl.iloc[0])
 
@@ -468,8 +472,9 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[int, tup
             ("Q3", "Night share (post-launch)", f"{q3_share:.2f}%", "16.89%", _match_status(abs(q3_share - 16.89) < 0.01)),
             ("Q4", "AOV Night / Day (post-launch)", f"{fmt_inr(q4_n)} / {fmt_inr(q4_d)}", "₹475.08 / ₹575.30", _match_status(abs(q4_n - 475.08) < 0.01 and abs(q4_d - 575.30) < 0.01)),
             ("Q5", "On-time % Night / Day (post-launch)", f"{q5_n:.2f}% / {q5_d:.2f}%", "80.31% / 66.58%", _match_status(abs(q5_n - 80.31) < 0.01 and abs(q5_d - 66.58) < 0.01)),
-            ("Q6", "CM/order Night / Day (Option B)", f"{fmt_inr(q6_n, signed=True)} / {fmt_inr(q6_d, signed=True)}", "−₹24.36 / +₹94.88", _match_status(abs(q6_n - (-24.36)) < 0.01 and abs(q6_d - 94.88) < 0.01)),
-            ("Q7", "Worst city per night order (Option B)", f"{q7_city} ({fmt_inr(q7_val, signed=True)})", "Hyderabad (−₹54.67)", _match_status(q7_city == "Hyderabad" and abs(q7_val - (-54.67)) < 0.01)),
+            ("Q6", "CM/order Night / Day (literal cost_sheet)", f"{fmt_inr(q6_n, signed=True)} / {fmt_inr(q6_d, signed=True)}", "−₹21.52 / +₹97.17", _match_status(abs(q6_n - (-21.52)) < 0.01 and abs(q6_d - 97.17) < 0.01)),
+            ("Q6b", "M2 refund-adjusted (Opt B, 22% refund)", f"{fmt_inr(q6_n_optb, signed=True)} / {fmt_inr(q6_d_optb, signed=True)}", "−₹24.36 / +₹94.88", _match_status(abs(q6_n_optb - (-24.36)) < 0.01 and abs(q6_d_optb - 94.88) < 0.01)),
+            ("Q7", "Worst city per night order (literal)", f"{q7_city} ({fmt_inr(q7_val, signed=True)})", "Hyderabad (−₹52.14)", _match_status(q7_city == "Hyderabad" and abs(q7_val - (-52.14)) < 0.01)),
             ("Q8", "Night repeat rate (≥2 orders)", f"{q8_val:.2f}% ({q8_rep:,}/{q8_tot:,})", "85.72%", _match_status(abs(q8_val - 85.72) < 0.01)),
             ("Q9", "Refund rate Night / Day", f"{q9_n:.2f}% / {q9_d:.2f}%", "2.72% / 1.81%", _match_status(abs(q9_n - 2.72) < 0.01 and abs(q9_d - 1.81) < 0.01)),
             ("Q12", "Night orders/user (Free vs Ctrl, lift)", f"{q12_t:.4f} vs {q12_c:.4f} (+{q12_lift:.2f}%)", "0.7467 vs 0.6501 (+14.85%)", _match_status(abs(q12_t - 0.7467) < 0.0001 and abs(q12_c - 0.6501) < 0.0001 and abs(q12_lift - 14.85) < 0.01)),
@@ -499,7 +504,7 @@ def reset_filters() -> None:
     st.session_state["week_range_post"] = (9, 16)
     st.session_state["week_range_all"] = (1, 16)
     st.session_state["week_range_pre"] = (1, 8)
-    st.session_state.pop("wf_choice", None)
+    st.session_state["wf_choice"] = "Night (00–03)"
 
 
 with st.sidebar:
@@ -764,7 +769,7 @@ with r2c2:
     )
 with r2c3:
     ot_sub = (
-        f"Night {ontime_night:.2f}% (15m SLA) · Day {ontime_day:.2f}% (10m SLA)"
+        f"Night {ontime_night:.2f}% (15m) · Day {ontime_day:.2f}% (10m)"
         if n_night > 0 and n_day > 0
         else ("15-min night SLA" if n_night > 0 else "10-min day SLA")
     )
@@ -778,11 +783,11 @@ with r2c3:
     )
 
 # Dynamic 1-sentence executive summary
-if is_default_post and refund_sel.startswith("Option B"):
+if is_default_post and refund_sel.startswith("Literal cost_sheet"):
     takeaway = (
-        "<strong>In plain English:</strong> Night orders bring steady demand (<strong>16.89%</strong> share) and loyal shoppers "
-        "(<strong>85.72%</strong> reorder), <strong>but each night order loses ₹24.36</strong> while each day order earns "
-        "<strong>+₹94.88</strong> — and the free-delivery lift faded to roughly zero by Week 8."
+        "<strong>In plain English:</strong> Night orders represent <strong>16.89%</strong> of volume (dipping 10% across W9–W16) "
+        "with loyal shoppers (<strong>85.72%</strong> reorder), <strong>but each night order loses ₹21.52</strong> "
+        "(<em>−₹24.36 refund-adjusted M2</em>) while day earns <strong>+₹97.17</strong> — and the free-delivery lift faded to roughly zero by Week 8."
     )
 elif n_night > 0 and n_day == 0:
     verdict_word = "loses" if cm_night < 0 else "earns"
@@ -959,7 +964,7 @@ with tab_overview:
     with st.expander("Answer Key Check — verify this dashboard matches reports/answers.md (Q1–Q12)", expanded=False):
         st.caption(
             "Always evaluated on the **unfiltered baseline** (All 16 wks for Q1; Post-Launch since 28 Sep "
-            "for Q2–Q9 & Q12; Option B primary refund rule) so parity holds regardless of sidebar filters."
+            "for Q2–Q9 & Q12; literal `cost_sheet.json` rule for Q6 + M2 Option B shown as Q6b) so parity holds regardless of sidebar filters."
         )
         st.dataframe(
             ANSWER_KEY_DF,
@@ -1524,7 +1529,9 @@ with tab_exp:
         wk_nov = pd.DataFrame(wk_rows)
         w1_row, w8_row = wk_nov.iloc[0], wk_nov.iloc[-1]
 
-        st.markdown(f"### Novelty faded: {w1_row['lift_pct']:+.1f}% in W1 → {w8_row['lift_pct']:+.1f}% in W8")
+        w1_lbl = f"{w1_row['lift_pct']:+.2f}%" if abs(w1_row["lift_pct"]) < 0.5 else f"{w1_row['lift_pct']:+.1f}%"
+        w8_lbl = f"{w8_row['lift_pct']:+.2f}%" if abs(w8_row["lift_pct"]) < 0.5 else f"{w8_row['lift_pct']:+.1f}%"
+        st.markdown(f"### Novelty faded: {w1_lbl} in W1 → {w8_lbl} in W8")
         st.markdown(
             '<div class="guide-line">Extra night orders % from free delivery each week, with 95% confidence bars. '
             'Once the bar crosses <strong>0%</strong>, we cannot tell the lift apart from zero.</div>',
