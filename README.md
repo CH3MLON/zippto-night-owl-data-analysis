@@ -5,7 +5,7 @@
 2. Found Night-Owl loses money under every refund rule (`−₹21.52` literal `cost_sheet.json` / `−₹24.36` refund-adjusted Opt B vs. `+₹97.17` / `+₹94.88` Day), driven by Gurugram and Hyderabad density gaps, while the `₹0` free-delivery lift decayed from `+36.6%` (W1) to `−0.03%` (W8, `p = 0.994`).
 3. Built a live Streamlit dashboard and recommended a **Conditional Pivot**: stop `₹0` delivery, pause GUR/HYD, and close `02:00` to `04:00` IST where costs drop (keep BLR/MUM open until `04:00` if lease is flat) to help Day's `66.58%` SLA, plus a 28-day full-`₹25` BLR/MUM test with a Day-29 stop rule.
 
-**Live Dashboard:** [Zippto Night-Owl Dashboard (Streamlit)](https://zippto-night-owl-data-analysis-ltzqpc9hacgmfe5nobenj3.streamlit.app/)  ·  **Report:** [`reports/report.pdf`](reports/report.pdf) (8 pages)  ·  **CFO Memo:** [`reports/cfo_memo.pdf`](reports/cfo_memo.pdf) (1 page)
+**Live Dashboard:** [Zippto Night-Owl Dashboard (Streamlit)](https://zippto-night-owl-data-analysis-ltzqpc9hacgmfe5nobenj3.streamlit.app/)  ·  **Report:** [`reports/report.pdf`](reports/report.pdf) ([Drive mirror](https://drive.google.com/drive/folders/1ujziO6qQCnUHFG18cfQ41m_Wn42qFsWK?usp=sharing), 8 pages)  ·  **CFO Memo:** [`reports/cfo_memo.pdf`](reports/cfo_memo.pdf) ([Drive mirror](https://drive.google.com/drive/folders/1pnCjOr3m4djfXv08nJNsv_eKQt8NX8tE?usp=sharing), 1 page)
 
 ---
 
