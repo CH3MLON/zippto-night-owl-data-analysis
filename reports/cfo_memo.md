@@ -27,11 +27,11 @@
 
 ### 2. Two Cities Drive Almost All of the Loss (`Q7`)
 - **Hyderabad: `−₹52.14`/night order** (`−₹54.67` Opt B) and **Gurugram: `−₹50.65`** (`−₹53.49` Opt B) versus **Mumbai: `−₹9.41`** (`−₹12.34` Opt B) and **Bengaluru: `−₹1.77`** (`−₹4.69` Opt B) *(literal `cost_sheet.json`, post-launch)*.
-- Every city earns **`+₹58` to `+₹61`** in variable margin per night order under the full ₹25 fee (Control arm). Order density, not willingness to pay, separates the tiers. Pausing HYD and GUR stops the deepest bleeding immediately while keeping Bengaluru (already near break-even despite half its users paying ₹0) and Mumbai alive for the 4-week test.
+- Every city earns **`+₹61` to `+₹63`** literal (`+₹58` to `+₹61` Opt B) in variable margin per night order under the full ₹25 fee (Control arm). Order density, not willingness to pay, separates the tiers. Pausing HYD and GUR stops the deepest bleeding immediately while keeping Bengaluru (already near break-even despite half its users paying ₹0) and Mumbai alive for the 4-week test.
 
 ### 3. The Free-Delivery Lift Was Temporary Novelty (`Q12`)
 - **`free_delivery`: `0.746706`** vs **`control`: `0.650129`** night orders per assigned user (**`+14.85%`** 8-week average lift, `p = 1.66e-10`).
-- **Stage 04 decay check:** Lift fell from **`+36.57%` in Week 1** to **`−0.03%` in Week 8** (`p = 0.994`, `95% CI [−7.5%, +7.5%]`, `80% MDE = 10.68%`). Waiving ₹25 destroyed **`−₹12.73/user`** in night variable profit (`p = 7.31e-54`) and **`−₹7.75/user`** in total variable profit (`p = 0.014`, `BH-FDR q = 0.025`; HC3 adjusted **`−₹6.80/user`**). Because **83.26%** of Control adopters already repeat at ₹25 (`85.72%` overall, `Q8`), ending ₹0 delivery saves cash without sacrificing durable organic demand.
+- **Stage 04 decay check:** Lift fell from **`+36.57%` in Week 1** to **`−0.03%` in Week 8** (`p = 0.994`, `95% CI [−7.5%, +7.5%]`, `80% MDE = 10.68%`). Waiving ₹25 destroyed **`−₹12.48/user`** literal (**`−₹12.73/user` Opt B**, `p = 7.31e-54`) in night variable profit and **`−₹7.75/user`** Opt B in total variable profit (`p = 0.014`, `BH-FDR q = 0.025`; HC3 adjusted **`−₹6.80/user`**). Because **83.26%** of Control adopters already repeat at ₹25 (`85.72%` overall, `Q8`), ending ₹0 delivery saves cash without sacrificing durable organic demand.
 
 ---
 

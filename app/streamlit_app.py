@@ -1307,12 +1307,25 @@ with tab_econ:
             )
 
     with st.expander("Plain-English guide: Variable vs. Loaded margin & store-night rent", expanded=False):
+        ctrl_pn_all = orders_all.loc[
+            orders_all["is_post_launch"] & orders_all["is_night"] & (orders_all["experiment_group"] == "control")
+        ]
+        ctrl_city_vcm = (
+            (ctrl_pn_all[nr_col] - ctrl_pn_all["rider_cost"] - ctrl_pn_all["packaging_cost"])
+            .groupby(ctrl_pn_all["city"], observed=True)
+            .mean()
+        )
+        ctrl_rng = f"₹{ctrl_city_vcm.min():.0f}–₹{ctrl_city_vcm.max():.0f}"
+        if cm_col == "cm_no_refund":
+            prof_line = "**1 of 16 stores is profitable today** at the blended mix (`₹25` + `₹0`): Bengaluru store `SBEN01` earns `+₹637` (`+₹0.25`/order) under the literal rule."
+        else:
+            prof_line = "**0 of 16 stores are profitable today** at the blended mix (`₹25` + `₹0`) once refunds are deducted."
         st.markdown(
-            """
+            f"""
             - **Fixed night store rent (`₹2,300` per store, per night):** Staff, lights, and dark-store overhead happen every night (`16 stores × 56 nights = 896 store-nights = ₹20.61 L`). Zero nights were empty (`10` min, `31.0` median, `66` max).
             - **Loaded Margin (includes rent):** Answers *"should this city stay open at night?"*
             - **Variable Margin (before rent):** Answers *"should we waive the ₹25 delivery fee?"* Because rent does not change when one user gets free delivery, Variable Margin keeps the A/B test fair.
-            - **0 of 16 stores are profitable today** at the blended mix (`₹25` + `₹0`). Control (`₹25`) variable margin is nearly identical across all 4 cities (`₹58–₹61`), suggesting **order density**, not price sensitivity, drives city profitability.
+            - {prof_line} Control (`₹25`) variable margin ({refund_cfg['short']}) is nearly identical across all 4 cities (`{ctrl_rng}`), suggesting **order density**, not price sensitivity, drives city profitability.
             """
         )
 
