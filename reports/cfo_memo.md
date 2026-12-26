@@ -3,47 +3,47 @@
 **To:** Chief Financial Officer, Zippto  
 **From:** Data Analytics  
 **Date:** 26 December 2026  
-**Subject:** Night-Owl Delivery (00:00 to 04:00 IST): **Conditional Pivot to Protect Daytime SLA**  
+**Subject:** Night-Owl Delivery (00:00 to 04:00 IST): **Pause Losing Cities and Fix Daytime Delivery First**  
 
 ---
 
-## Decision: Conditional Pivot (Effective Monday, 28 December 2026)
+## Decision: Conditional Pivot (Starting Monday, 28 December 2026)
 
-**Do not keep Night-Owl running as designed, and do not shut down the core cities blindly.** Stop the cash bleed immediately, redirect freed capacity to our daytime profit engine, and run one strict 4-week prove-it test:
+Right now, Night-Owl loses money across the board while daytime orders are running late. Instead of keeping everything open or shutting all four cities at once, take three clear steps:
 
-1. **Monday (Day 1): Stop the bleed.** End the ₹0 free-delivery promo everywhere, pause Night-Owl in **Gurugram and Hyderabad**, and shut down the **02:00 to 04:00 IST** window across all 4 cities. Reallocate those freed riders and operating budget directly to **daytime operations** to rescue our **66.58%** on-time SLA.
-2. **Days 1 to 28: Run a controlled test in Bengaluru and Mumbai.** Operate a **22:00 to 02:00 IST** late-evening block (note: in the dataset, **22:00 to 23:59** is daytime and **00:00 to 01:59** is the retained Night-Owl window) at the **full ₹25 delivery fee**. Measure fully loaded margin, explicitly adding cancellation rider costs and actual dark-store lease savings.
-3. **Day 29: Hard gate.** If Bengaluru and Mumbai do not reach at least **₹0 contribution margin** (fully loaded) by Day 28, exit Night-Owl completely on Day 29 and move the remaining fleet back to Day.
+1. **Monday (Day 1): Cut the losses.** Turn off the ₹0 free-delivery promo everywhere. Pause Night-Owl in **Gurugram and Hyderabad**, and close **02:00 to 04:00 IST** where staffing or rent actually drops (if BLR/MUM's **₹2,300** lease is flat per night, keep them open until 04:00 during the test so those positive-margin orders help cover fixed rent). Move freed riders and budget back to **daytime operations** to fix our **66.58%** on-time rate.
+2. **Days 1 to 28: Test Bengaluru and Mumbai.** Run a 4-week test from **22:00 to 02:00 IST** (or to 04:00 if rent is flat) at the full **₹25 delivery fee**.* Count real net profit, including rider pay on cancelled orders and actual dark-store rent savings.
+3. **Day 29: Stop if it still loses money.** If Bengaluru and Mumbai are not at least breaking even (**₹0** after all costs) by Day 28, close them on Day 29 and move the remaining riders back to Day.
 
-*(Baseline context from Q6: literal `cost_sheet.json` margin is **−₹21.52/night order** vs **+₹97.17/day order**. Under M2 refund-adjusted Opt B at 22% of refund, it is **−₹24.36** vs **+₹94.88**. Every refund rule confirms Night loses money today.)*
+*Window note: In the dataset, **22:00 to 23:59** counts as Day and **00:00 to 01:59** is the core Night-Owl window we keep. **Q6 baseline:** under the literal `cost_sheet.json` formula, Night is **−₹21.52/order** and Day is **+₹97.17/order** (under M2 Opt B, deducting 22% of refunds: **−₹24.36** vs **+₹94.88**).*
 
 ---
 
-## Three Pieces of Evidence (From Verified SQL Outputs)
+## Three Pieces of Evidence (From Verified DuckDB SQL)
 
 ### 1. Day Needs the Riders More Than Night (`Q5`)
-- **Day on-time %: `66.58%`** (`96,136 / 144,383` orders, **10-min SLA**) vs **Night on-time %: `80.31%`** (`23,566 / 29,343` orders, **15-min SLA**).
-- Night only looks "more reliable" because its SLA clock is 50% looser (15 min vs 10 min). One in three daytime orders misses its promise, putting our profitable core (`+₹97.17` literal / `+₹94.88` Opt B per order) at risk. Moving freed night riders back to Day protects real revenue immediately.
+- **Day on-time delivery: `66.58%`** (`96,136 / 144,383` orders, **10-min SLA**) vs **Night: `80.31%`** (`23,566 / 29,343` orders, **15-min SLA**).
+- Night only looks better because it gets 5 extra minutes per trip. One in three Day orders arrives late, putting our profitable core (**+₹97.17**/order literal) at risk.
 
-### 2. Two Cities Drive Almost All of the Loss (`Q7`)
-- **Hyderabad: `−₹52.14`/night order** (`−₹54.67` Opt B) and **Gurugram: `−₹50.65`** (`−₹53.49` Opt B) versus **Mumbai: `−₹9.41`** (`−₹12.34` Opt B) and **Bengaluru: `−₹1.77`** (`−₹4.69` Opt B) *(literal `cost_sheet.json`, post-launch)*.
-- Every city earns **`+₹61` to `+₹63`** literal (`+₹58` to `+₹61` Opt B) in variable margin per night order under the full ₹25 fee (Control arm). Order density, not willingness to pay, separates the tiers. Pausing HYD and GUR stops the deepest bleeding immediately while keeping Bengaluru (already near break-even despite half its users paying ₹0) and Mumbai alive for the 4-week test.
+### 2. Two Cities Cause Most of the Loss (`Q7`)
+- **Hyderabad loses `−₹52.14`/night order** (`−₹54.67` Opt B) and **Gurugram loses `−₹50.65`** (`−₹53.49` Opt B), while **Mumbai is `−₹9.41`** (`−₹12.34` Opt B) and **Bengaluru is `−₹1.77`** (`−₹4.69` Opt B) *(literal `cost_sheet.json`, post-launch)*.
+- Under the full ₹25 fee (Control), all four cities make almost the same before-rent margin (**`₹61–₹63`** literal; **`₹58–₹61`** Opt B). Fewer orders per store, not lower willingness to pay, explains why HYD and GUR lose so much.
 
-### 3. The Free-Delivery Lift Was Temporary Novelty (`Q12`)
-- **`free_delivery`: `0.746706`** vs **`control`: `0.650129`** night orders per assigned user (**`+14.85%`** 8-week average lift, `p = 1.66e-10`).
-- **Stage 04 decay check:** Lift fell from **`+36.57%` in Week 1** to **`−0.03%` in Week 8** (`p = 0.994`, `95% CI [−7.5%, +7.5%]`, `80% MDE = 10.68%`). Waiving ₹25 destroyed **`−₹12.48/user`** literal (**`−₹12.73/user` Opt B**, `p = 7.31e-54`) in night variable profit and **`−₹7.75/user`** Opt B in total variable profit (`p = 0.014`, `BH-FDR q = 0.025`; HC3 adjusted **`−₹6.80/user`**). Because **83.26%** of Control adopters already repeat at ₹25 (`85.72%` overall, `Q8`), ending ₹0 delivery saves cash without sacrificing durable organic demand.
+### 3. Free Delivery Did Not Create Lasting Demand (`Q12`)
+- The ₹0 promo lifted night orders from **`0.650129`** to **`0.746706`** per assigned user (**`+14.85%`** average over 8 weeks, `p = 1.66e-10`).
+- Week by week, that lift dropped from **`+36.57%` in Week 1** to **`−0.03%` in Week 8** (`p = 0.994`, `95% CI [−7.5%, +7.5%]`, `MDE = 10.68%`). Waiving ₹25 cost **`−₹12.48/user`** literal (**`−₹12.73/user`** Opt B, `p = 7.31e-54`; **`−₹7.75/user`** total Opt B, `q = 0.025`). Because **83.26%** of Control users already reordered while paying ₹25 (**85.72%** overall, `Q8`), ending the promo saves cash right away.
 
 ---
 
-## Key Risks & Mitigations
+## Key Risks & What We Will Do
 
-| Risk | Why It Matters | Concrete Mitigation |
+| Risk | Why It Matters | What We Will Do |
 |---|---|---|
-| **Unpriced cancellation cost** | `cost_sheet.json` omits rider cost on cancelled orders (`4.10%` night cancel rate vs `2.49%` day), so true night loss is slightly worse than reported. | Add per-cancel rider payout to the Day 1 to 28 P&L scorecard so BLR/MUM must clear a true ₹0 bar. |
-| **Sticky dark-store lease** | Closing at 02:00 IST cuts orders, but if the `₹2,300` store-night lease is flat, rent savings may be ₹0. | Confirm lease flexibility with Ops before Week 1; track **actual invoiced rent** during the 4-week test. |
-| **Churn when ₹0 fee ends** | Half of users only experienced ₹0 night delivery over 8 weeks; no 6 to 12 month churn data exists. | Anchor on Control's **83.26%** repeat rate at ₹25; message transparently and monitor weekly repeat rate in BLR/MUM. |
-| **Shared-rider & precision limits** | Shared riders/stores (`SUTVA`) and an 8-week horizon mean small steady-state effects (`<10.7%` MDE at W8) cannot be ruled out. | Separate Day and Night shift rosters during the test; enforce the hard **Day-29 auto-kill trigger** if margin stays below ₹0. |
+| **Cancelled-order rider pay is missing** | `cost_sheet.json` does not charge rider pay on cancelled orders (**4.10%** night vs **2.49%** day), so actual night losses are slightly worse. | Add per-cancel rider pay to the BLR/MUM scorecard so the ₹0 target reflects real costs. |
+| **Store rent may be fixed per night** | `02:00` to `03:59` carries **28.2%** of night orders. If the **₹2,300** lease is flat, closing at 2 AM drops BLR (~45/night) to ~32/night, below the 38.9 break-even line. | Check lease terms with Ops before Monday. Close 02:00 to 04:00 only where costs drop; otherwise keep BLR/MUM open until 04:00 during the test. |
+| **Some users may leave when ₹0 ends** | Half of users only saw free night delivery during these 8 weeks, and we do not have 6 to 12 month churn data. | **83.26%** of Control users still reordered at ₹25, which gives us a solid baseline. Watch BLR/MUM repeat rate weekly. |
+| **Shared riders & Week 8 precision** | Shared riders and stores affect both test groups (`SUTVA`), and Week 8's `MDE` (`10.68%`) cannot rule out small lifts under ~11%. | Split Day and Night rider shifts during the test. If BLR/MUM is still below ₹0 on Day 28, shut it down on Day 29. |
 
-**Bottom line:** Monday's cut stops subsidizing "sure things" and defends Zippto's `+₹97.17` daytime core. The 4-week Bengaluru/Mumbai gate lets data, not hope, decide Night-Owl's future.
+**Takeaway:** Monday's cut stops paying ₹25 subsidies to loyal shoppers who already reorder and puts riders back where profits are made today. The 4-week test in Bengaluru and Mumbai caps our risk and lets actual net profit decide what happens next.
 
 *Data source: 16-week cleaned Zippto dataset (`316,981` delivered orders, `173,726` post-launch, `42,000` assigned users). Full methodology, SQL queries, and sensitivity tables are in `reports/report.pdf` and `reports/answers.md`.*

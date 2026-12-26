@@ -3,7 +3,7 @@
 **3-line summary**
 1. Cleaned 16 weeks of Zippto grocery data (`340,249` raw rows to `316,981` delivered orders, fixing mixed UTC/IST timestamps, cross-system duplicates, city spellings, test orders, and lagged refunds) with `12/12` DuckDB SQL vs. pandas parity.
 2. Found Night-Owl loses money under every refund rule (`−₹21.52` literal `cost_sheet.json` / `−₹24.36` refund-adjusted Opt B vs. `+₹97.17` / `+₹94.88` Day), driven by Gurugram and Hyderabad density gaps, while the `₹0` free-delivery lift decayed from `+36.6%` (W1) to `−0.03%` (W8, `p = 0.994`).
-3. Built a live Streamlit dashboard and recommended a **Conditional Pivot**: stop `₹0` delivery, pause GUR/HYD, and close `02:00` to `04:00` IST Monday to rescue Day's `66.58%` SLA, plus a 28-day full-`₹25` test in Bengaluru and Mumbai with a Day-29 auto-kill gate.
+3. Built a live Streamlit dashboard and recommended a **Conditional Pivot**: stop `₹0` delivery, pause GUR/HYD, and close `02:00` to `04:00` IST where costs drop (keep BLR/MUM open until `04:00` if lease is flat) to help Day's `66.58%` SLA, plus a 28-day full-`₹25` BLR/MUM test with a Day-29 stop rule.
 
 **Live dashboard:** [Zippto Night-Owl Dashboard (Streamlit)](https://zippto-night-owl-data-analysis-ltzqpc9hacgmfe5nobenj3.streamlit.app/)  ·  **Report:** [`reports/report.pdf`](reports/report.pdf)  ·  **CFO Memo:** [`reports/cfo_memo.pdf`](reports/cfo_memo.pdf)
 
